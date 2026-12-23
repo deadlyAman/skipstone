@@ -1,5 +1,7 @@
 ; Windows installer for Skipstone.  Build the Release VST3 first, then:  ISCC installer\skipstone.iss
-#define Ver "1.1.0"
+#ifndef Ver
+  #define Ver "1.1.0"
+#endif
 
 [Setup]
 AppId={{7E2B9C41-5D0A-4F6E-9B3C-2A8D51C7E604}
