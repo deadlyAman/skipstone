@@ -4,6 +4,11 @@ Multi-tap delay VST3 with individually editable echoes. Path-traced UI (Blender 
 
 ![Skipstone](docs/screenshot.jpg)
 
+## Install
+
+Download `Skipstone-x.y.z-Setup.exe` from Releases and run it (64-bit Windows, VST3). Or unzip
+`Skipstone.vst3` into `C:\Program Files\Common Files\VST3`. Then rescan plugins in your DAW.
+
 ## Controls
 - TIME: note length (SYNC on) or milliseconds (SYNC off). REPEATS: 1-16 echoes.
 - Screen: drag a line = volume (drag across to paint). Numbered dot = echo on/off.

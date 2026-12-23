@@ -1,4 +1,5 @@
 build/
+dist/
 shots/
 ui/raw*/
 ui/preview/
