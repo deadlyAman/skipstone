@@ -9,6 +9,16 @@ Multi-tap delay VST3 with individually editable echoes. Path-traced UI (Blender 
 Download `Skipstone-x.y.z-Setup.exe` from Releases and run it (64-bit Windows, VST3). Or unzip
 `Skipstone.vst3` into `C:\Program Files\Common Files\VST3`. Then rescan plugins in your DAW.
 
+## macOS
+
+Universal build (Apple Silicon and Intel), macOS 11 or newer, AU and VST3. Built and checked by
+GitHub Actions: open the latest **macOS** run under Actions and download `Skipstone-macOS`.
+
+Run the `.pkg`. The build is not signed with an Apple developer account, so macOS blocks it the first
+time: open System Settings, Privacy & Security, and press **Open Anyway**. Then rescan plugins.
+
+These builds pass automated checks, but have not been tried in a DAW on a real Mac.
+
 ## Controls
 - TIME: note length (SYNC on) or milliseconds (SYNC off). REPEATS: 1-16 echoes.
 - Screen: drag a line = volume (drag across to paint). Numbered dot = echo on/off.
