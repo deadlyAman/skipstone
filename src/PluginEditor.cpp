@@ -97,6 +97,7 @@ SkipstoneEditor::SkipstoneEditor (SkipstoneProcessor& p)
                      2 * (layout::height + layout::rackHeight));
     setSize (juce::roundToInt (layout::width * saved), juce::roundToInt (designHeight() * saved));
 
+    updateLamps (false);
     timerCallback();
     startTimerHz (20);
 }
@@ -148,8 +149,18 @@ void SkipstoneEditor::showBubble (ui::FilmKnob& knob, bool show)
     canvas.repaint();
 }
 
+void SkipstoneEditor::updateLamps (bool animate)
+{
+    const bool swell = proc.value ("swell") > 0.5f;
+    for (auto* k : knobs)
+        if (k->spec.powered && (! animate || k->isPowered() != swell))
+            k->setPower (swell, animate);
+}
+
 void SkipstoneEditor::timerCallback()
 {
+    updateLamps (true);
+
     const bool sync = proc.value ("sync") > 0.5f;
     if (timeKnob->isVisible() != sync || freeKnob->isVisible() == sync)
     {
@@ -170,6 +181,7 @@ void SkipstoneEditor::timerCallback()
 
 void SkipstoneEditor::refresh()
 {
+    updateLamps (false);
     timerCallback();
     display.refresh();
     canvas.repaint();

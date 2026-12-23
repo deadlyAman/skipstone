@@ -68,6 +68,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout SkipstoneProcessor::createLa
     layout.add (ranged ("dbltime", "Doubler Spread", { 6.0f, 40.0f }, 18.0f, "ms", 1));
     layout.add (choice ("target", "Doubler Applies To", { "Echoes", "Dry", "Both" }, 0));
 
+    layout.add (boolean ("swell", "Swell", false));
+    layout.add (percent ("washlen", "Swell Length", 0.65f));
+    layout.add (percent ("washamt", "Swell Wash", 0.7f));
+    layout.add (boolean ("bounce", "Bounce", false));
+    layout.add (boolean ("reverse", "Reverse", false));
+    layout.add (boolean ("climb", "Climb", false));
+    layout.add (boolean ("invert", "Climb Invert", false));
+
     for (int k = 0; k < skip::numTaps; ++k)
     {
         const auto n = "Echo " + String (k + 1);
@@ -87,7 +95,7 @@ SkipstoneProcessor::SkipstoneProcessor()
     p = { raw ("time"), raw ("sync"), raw ("freems"), raw ("count"), raw ("decay"), raw ("mix"),
           raw ("output"), raw ("ping"), raw ("width"), raw ("damp"), raw ("lowcut"), raw ("highcut"),
           raw ("drive"), raw ("wobble"), raw ("duck"), raw ("dbl"), raw ("dblamt"), raw ("dbldetune"),
-          raw ("dbltime"), raw ("target"), {}, {}, {} };
+          raw ("dbltime"), raw ("target"), raw ("swell"), raw ("washlen"), raw ("washamt"), raw ("bounce"), raw ("reverse"), raw ("climb"), raw ("invert"), {}, {}, {} };
     for (int k = 0; k < skip::numTaps; ++k)
     {
         p.on[(size_t) k] = raw (ids::on (k));
@@ -110,7 +118,10 @@ double SkipstoneProcessor::currentDelaySeconds() const
 
 double SkipstoneProcessor::getTailLengthSeconds() const
 {
-    return juce::jmin (skip::maxDelaySeconds, currentDelaySeconds() * p.count->load()) + 0.1;
+    const double wash = p.swell->load() > 0.5f ? (double) skip::washSeconds (p.washlen->load()) : 0.0;
+    const double last = skip::tapMultiple ((int) p.count->load() - 1, p.bounce->load() > 0.5f);
+    const double backwards = p.reverse->load() > 0.5f ? juce::jmin (1.5, currentDelaySeconds()) : 0.0;
+    return juce::jmin (skip::maxDelaySeconds, currentDelaySeconds() * last) + backwards + wash + 0.1;
 }
 
 skip::Settings SkipstoneProcessor::readSettings() const
@@ -140,6 +151,13 @@ skip::Settings SkipstoneProcessor::readSettings() const
     s.dblDetune = p.dbldetune->load();
     s.dblMs = p.dbltime->load();
     s.dblTarget = (int) p.target->load();
+    s.swell = p.swell->load() > 0.5f;
+    s.washLength = p.washlen->load();
+    s.washAmount = p.washamt->load();
+    s.bounce = p.bounce->load() > 0.5f;
+    s.reverse = p.reverse->load() > 0.5f;
+    s.climb = p.climb->load() > 0.5f;
+    s.invert = p.invert->load() > 0.5f;
     return s;
 }
 

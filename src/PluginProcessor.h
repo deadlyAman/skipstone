@@ -60,7 +60,7 @@ private:
         std::atomic<float>* damp; std::atomic<float>* lowcut; std::atomic<float>* highcut;
         std::atomic<float>* drive; std::atomic<float>* wobble; std::atomic<float>* duck;
         std::atomic<float>* dbl; std::atomic<float>* dblamt; std::atomic<float>* dbldetune;
-        std::atomic<float>* dbltime; std::atomic<float>* target;
+        std::atomic<float>* dbltime; std::atomic<float>* target; std::atomic<float>* swell; std::atomic<float>* washlen; std::atomic<float>* washamt; std::atomic<float>* bounce; std::atomic<float>* reverse; std::atomic<float>* climb; std::atomic<float>* invert;
         std::array<std::atomic<float>*, skip::numTaps> on, lvl, pan;
     } p;
 

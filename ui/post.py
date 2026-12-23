@@ -51,7 +51,7 @@ for p in ("main", "rack"):
         save(bgs[p], os.path.join(out, f"bg_{p}.jpg"))
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from layout import KNOBS, BUTTONS
+from layout import KNOBS, BUTTONS, POWERED
 
 n = 0
 for f in sorted(glob.glob(os.path.join(raw, "[kb]_*.npz"))):
@@ -68,7 +68,8 @@ for f in sorted(glob.glob(os.path.join(raw, "[kb]_*.npz"))):
     yy, xx = np.mgrid[0:h, 0:w]
     if base[0] == "k":      # round, so neighbouring rack knobs never overwrite each other
         r = np.hypot(xx + 0.5 - w/2, yy + 0.5 - h/2)
-        m = np.clip((min(w, h)/2 - r) / (4 * s), 0, 1)[..., None]
+        soft = 9 if name in POWERED else 4    # the orange glow is wide: fade it out longer
+        m = np.clip((min(w, h)/2 - r) / (soft * s), 0, 1)[..., None]
     else:
         edge = np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, h - 1 - yy))
         m = np.clip((edge - 1) / (9 * s), 0, 1)[..., None]

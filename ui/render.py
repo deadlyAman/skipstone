@@ -15,6 +15,7 @@ OUT = argv[0]
 PREVIEW = "--preview" in argv
 ONLY = argv[argv.index("--only") + 1] if "--only" in argv else None
 SKIP_FRAMES = "--skip-frames" in argv
+BUTTONS_ONLY = "--buttons-only" in argv    # main background + button states, knob frames kept
 STYLE = argv[argv.index("--style") + 1] if "--style" in argv else "mix"       # mix (blue ring big, silver small)|classic|ring|glow|edge
 KNOB_PREVIEW = "--knob-preview" in argv
 os.makedirs(OUT, exist_ok=True)
@@ -109,6 +110,12 @@ def make_materials():
     M["off"] = mat("notch_off", (0.014, 0.022, 0.045), metal=0.5, rough=0.28, coat=0.25, spec=0.3)
     M["blue"] = mat("notch_blue", (0.02, 0.12, 0.5), rough=0.3, emit=(0.015, 0.22, 1.0), strength=7.5)
     M["red"] = mat("notch_red", (0.4, 0.02, 0.02), rough=0.3, emit=(1.0, 0.012, 0.012), strength=8.0)
+    M["orange"] = mat("led_orange", (0.45, 0.14, 0.01), rough=0.3, emit=(1.0, 0.23, 0.004), strength=8.0)
+    M["ledoff_ring"] = mat("ring_unlit", (0.16, 0.17, 0.19), metal=1.0, rough=0.28)
+    M["ledoff_ptr"] = mat("pointer_unlit", (0.07, 0.008, 0.008), metal=0.5, rough=0.35)
+    M["green"] = mat("led_green", (0.01, 0.3, 0.1), rough=0.3, emit=(0.01, 1.0, 0.22), strength=5.5)
+    M["violet"] = mat("led_violet", (0.12, 0.03, 0.4), rough=0.3, emit=(0.28, 0.07, 1.0), strength=8.5)
+    M["pink"] = mat("led_pink", (0.4, 0.02, 0.15), rough=0.3, emit=(1.0, 0.03, 0.28), strength=7.0)
     M["bluedim"] = mat("blue_trim", (0.01, 0.05, 0.2), rough=0.3, emit=(0.015, 0.2, 1.0), strength=1.8)
     M["ink"] = mat("ink", (0.42, 0.45, 0.5), metal=0.3, rough=0.4, emit=(0.6, 0.66, 0.75), strength=0.06)
     M["inkdim"] = mat("inkdim", (0.17, 0.19, 0.23), metal=0.3, rough=0.4, emit=(0.5, 0.6, 0.8), strength=0.025)
@@ -255,6 +262,7 @@ def knob(name, H_):
     ring = g["ring"] / 100
     hgt = 0.36 if kind == "big" else 0.22
     loc = P(cx, cy, H_)
+    line = None
     style = ("glow" if kind == "big" else "ring") if STYLE == "mix" else STYLE
 
     base = revolve("base", [(R*1.2, 0.0), (R*1.19, 0.025), (R*1.14, 0.04), (R*1.07, 0.045)], M["darkchrome"])
@@ -296,7 +304,8 @@ def knob(name, H_):
         segs.append(s)
 
     KNOB[name] = dict(loc=loc, R=R, hgt=hgt, ptr=ptr, slot=slot, segs=segs,
-                      spin=[cap, top], notches=notches, frames=frames,
+                      spin=[cap, top], notches=notches, frames=frames, line=line,
+                      lit="orange" if name in POWERED else "blue",
                       pr=0.62 if style == "edge" else (0.46 if style in ("ring", "glow") else 0.56))
 
     if name == "time":
@@ -311,7 +320,7 @@ def knob(name, H_):
     set_knob(name, 0.5)
 
 
-def set_knob(name, v):
+def set_knob(name, v, power=True):
     k = KNOB[name]
     a = math.radians(225 - 270 * v)
     for o in k["spin"]:
@@ -322,14 +331,17 @@ def set_knob(name, v):
         o.rotation_euler.z = a - math.pi / 2
     cur = int(v * (k["notches"] - 1) + 0.5)
     for i, s in enumerate(k["segs"]):
-        s.data.materials[0] = M["red"] if i == cur else (M["blue"] if i < cur else M["off"])
+        s.data.materials[0] = M["off"] if not power else (M["red"] if i == cur else (M[k["lit"]] if i < cur else M["off"]))
+    if name in POWERED:   # unpowered: not one LED on, only metal
+        k["ptr"].data.materials[0] = M["red"] if power else M["ledoff_ptr"]
+        k["line"].data.materials[0] = M["ringsilver"] if power else M["ledoff_ring"]
 
 
 BTN = {}
 
 
 def button(name, H_):
-    cx, cy, w, h, _, label, _, states = BUTTONS[name]
+    cx, cy, w, h, _, label, colour, states = BUTTONS[name]
     frame("bfr", cx, cy, w, h, 3.5, 0.0, 0.045, 7, M["darkchrome"], H_, 0.01)
     box("bcap", cx, cy, w - 4, h - 4, 0.0, 0.065, 6, M["btn"], H_, 0.016)
     leds, inks = [], []
@@ -338,20 +350,24 @@ def button(name, H_):
             y = cy - 18 + 18 * i
             leds.append(box("led", cx - 17, y, 7, 7, 0.06, 0.082, 3.5, M["off"], H_, 0.006))
             text(lbl, cx + 6, y, 10, M["ink"], H_, z=0.068)
+    elif name == "invert":   # square key: the legend itself lights up
+        leds.append(text(label, cx, cy, 10.5, M["ink"], H_, z=0.068))
     else:
         leds.append(box("led", cx - w/2 + 14, cy, 6, h - 16, 0.06, 0.08, 3, M["off"], H_, 0.006))
         inks.append(text(label, cx + 7, cy, 12.5, M["ink"], H_, z=0.068))
-    BTN[name] = dict(leds=leds, states=states)
+    BTN[name] = dict(leds=leds, states=states, colour=colour)
     set_button(name, 0)
 
 
 def set_button(name, state):
     leds = BTN[name]["leds"]
-    if name == "target":
+    if name == "invert":
+        leds[0].data.materials[0] = M[BTN[name]["colour"]] if state else M["ink"]
+    elif name == "target":
         for i, l in enumerate(leds):
             l.data.materials[0] = M["blue"] if i == state else M["off"]
     else:
-        leds[0].data.materials[0] = M["blue"] if state else M["off"]
+        leds[0].data.materials[0] = M[BTN[name]["colour"]] if state else M["off"]
 
 
 # ---------------------------------------------------------------- panels
@@ -386,9 +402,13 @@ def build_main():
     text("REPEATS", 882, 86, 14, M["ink"], H, spacing=1.35)
     text("DECAY", 388, 476, 11.5, M["ink"], H, spacing=1.25)
     text("MIX", 612, 476, 11.5, M["ink"], H, spacing=1.25)
-    for n in ("time", "count", "decay", "mix"):
+    for n in ("time", "count", "decay", "mix", "washlen", "washamt"):
         knob(n, H)
-    for n in ("sync", "ping", "dbl", "rack"):
+    text("LENGTH", 842, 524, 9.5, M["ink"], H, spacing=1.2)
+    text("WASH", 922, 524, 9.5, M["ink"], H, spacing=1.2)
+    for n in POWERED:
+        set_knob(n, 0.5, power=False)
+    for n in ("sync", "ping", "swell", "bounce", "reverse", "climb", "invert", "dbl", "rack"):
         button(n, H)
 
 
@@ -527,6 +547,38 @@ def crop(arr, path, rect):
     np.savez(path, img=arr[b:d, a:c], meta=np.array([a, b, x0, y0, x1, y1], np.int32))
 
 
+def swell_pass(names, H_):
+    """Lit and unlit frames of the powered knobs, border-rendering just their corner."""
+    s = SCALE
+    half = SMALL["half"]
+    x0 = min(KNOBS[n][0] for n in names) - half - 24
+    x1 = max(KNOBS[n][0] for n in names) + half + 24
+    y0 = min(KNOBS[n][1] for n in names) - half - 24
+    y1 = min(H_, max(KNOBS[n][1] for n in names) + half + 24)
+    sc = bpy.context.scene
+    sc.render.use_border = True
+    sc.render.use_crop_to_border = True
+    sc.render.border_min_x, sc.render.border_max_x = x0 / W, x1 / W
+    sc.render.border_min_y, sc.render.border_max_y = 1 - y1 / H_, 1 - y0 / H_
+    for power in (True, False):
+        for f in range(KNOBS[names[0]][4]):
+            for n in names:
+                set_knob(n, f / (KNOBS[n][4] - 1), power)
+            img = render(64)
+            for n in names:
+                cx, cy = KNOBS[n][0], KNOBS[n][1]
+                rect = [(cx - half - x0) * s, (cy - half - y0) * s, (cx + half - x0) * s, (cy + half - y0) * s]
+                a, b = max(0, rect[0] - MARGIN), max(0, rect[1] - MARGIN)
+                c, d = min(img.shape[1], rect[2] + MARGIN), min(img.shape[0], rect[3] + MARGIN)
+                # meta is in full-panel pixels, as post.py expects
+                meta = np.array([a + x0*s, b + y0*s, (cx - half)*s, (cy - half)*s, (cx + half)*s, (cy + half)*s], np.int32)
+                np.savez(os.path.join(OUT, f"k_{n}_{f:03d}{'' if power else '_off'}.npz"), img=img[b:d, a:c], meta=meta)
+    for n in names:
+        set_knob(n, 0.5, power=False)
+    sc.render.use_border = False
+    print("SWELL KNOBS DONE", flush=True)
+
+
 for panel, H_, build in (("main", H, build_main), ("rack", RACK_H, build_rack)):
     if ONLY and ONLY != panel:
         continue
@@ -555,7 +607,10 @@ for panel, H_, build in (("main", H, build_main), ("rack", RACK_H, build_rack)):
     # controls never overlap, so every full render advances all of them at once
     knobs = {n: k for n, k in KNOBS.items() if k[5] == panel}
     buttons = {n: b for n, b in BUTTONS.items() if b[4] == panel}
-    total = max(k[4] for k in knobs.values())
+    powered = [n for n in knobs if n in POWERED]
+    for n in powered:
+        del knobs[n]
+    total = 2 if BUTTONS_ONLY else max(k[4] for k in knobs.values())
     for f in range(total):
         for n, k in knobs.items():
             set_knob(n, min(f, k[4] - 1) / (k[4] - 1))
@@ -564,7 +619,7 @@ for panel, H_, build in (("main", H, build_main), ("rack", RACK_H, build_rack)):
         t0 = time.time()
         img = render(64)
         for n, k in knobs.items():
-            if f < k[4]:
+            if f < k[4] and not BUTTONS_ONLY:
                 half = (BIG if k[2] == "big" else SMALL)["half"]
                 crop(img, os.path.join(OUT, f"k_{n}_{f:03d}.npz"), (k[0] - half, k[1] - half, k[0] + half, k[1] + half))
         for n, b in buttons.items():
@@ -573,4 +628,6 @@ for panel, H_, build in (("main", H, build_main), ("rack", RACK_H, build_rack)):
                 crop(img, os.path.join(OUT, f"b_{n}_{f}.npz"), (cx - w/2 - BUTTON_PAD, cy - h/2 - BUTTON_PAD,
                                                              cx + w/2 + BUTTON_PAD, cy + h/2 + BUTTON_PAD))
         print("FRAME", panel, f + 1, "/", total, round(time.time() - t0, 2), "s", flush=True)
+    if powered and "--no-swell" not in argv:
+        swell_pass(powered, H_)
 print("ALL DONE")

@@ -6,29 +6,36 @@ namespace layout
 constexpr int width = 1000, height = 540, rackHeight = 230;
 constexpr int screenX = 230, screenY = 62, screenW = 540, screenH = 284;
 
-struct Knob { const char* name; int cx, cy, half, frames, hitRadius; bool rack; };
+struct Knob { const char* name; int cx, cy, half, frames, hitRadius; bool rack, powered; };
 constexpr Knob knobs[] = {
-    { "time", 118, 196, 106, 53, 81, false },
-    { "count", 882, 196, 106, 16, 81, false },
-    { "decay", 388, 424, 38, 41, 37, false },
-    { "mix", 612, 424, 38, 41, 37, false },
-    { "damp", 62, 118, 38, 41, 37, true },
-    { "lowcut", 138, 118, 38, 41, 37, true },
-    { "highcut", 214, 118, 38, 41, 37, true },
-    { "drive", 290, 118, 38, 41, 37, true },
-    { "wobble", 388, 118, 38, 41, 37, true },
-    { "width", 464, 118, 38, 41, 37, true },
-    { "duck", 540, 118, 38, 41, 37, true },
-    { "dblamt", 638, 118, 38, 41, 37, true },
-    { "dbldetune", 714, 118, 38, 41, 37, true },
-    { "dbltime", 790, 118, 38, 41, 37, true },
-    { "output", 946, 118, 38, 41, 37, true },
+    { "time", 118, 196, 106, 53, 81, false, false },
+    { "count", 882, 196, 106, 16, 81, false, false },
+    { "decay", 388, 424, 38, 41, 37, false, false },
+    { "mix", 612, 424, 38, 41, 37, false, false },
+    { "washlen", 842, 482, 38, 41, 37, false, true },
+    { "washamt", 922, 482, 38, 41, 37, false, true },
+    { "damp", 62, 118, 38, 41, 37, true, false },
+    { "lowcut", 138, 118, 38, 41, 37, true, false },
+    { "highcut", 214, 118, 38, 41, 37, true, false },
+    { "drive", 290, 118, 38, 41, 37, true, false },
+    { "wobble", 388, 118, 38, 41, 37, true, false },
+    { "width", 464, 118, 38, 41, 37, true, false },
+    { "duck", 540, 118, 38, 41, 37, true, false },
+    { "dblamt", 638, 118, 38, 41, 37, true, false },
+    { "dbldetune", 714, 118, 38, 41, 37, true, false },
+    { "dbltime", 790, 118, 38, 41, 37, true, false },
+    { "output", 946, 118, 38, 41, 37, true, false },
 };
 
 struct Button { const char* name; int x, y, w, h, states; bool rack; };
 constexpr Button buttons[] = {
-    { "sync", 58, 378, 120, 60, 2, false },
-    { "ping", 812, 378, 140, 60, 2, false },
+    { "sync", 58, 346, 120, 60, 2, false },
+    { "ping", 812, 346, 140, 60, 2, false },
+    { "swell", 812, 388, 140, 60, 2, false },
+    { "bounce", 48, 391, 140, 58, 2, false },
+    { "reverse", 48, 435, 140, 58, 2, false },
+    { "climb", 48, 479, 112, 58, 2, false },
+    { "invert", 135, 480, 56, 56, 2, false },
     { "dbl", 432, 394, 136, 60, 2, false },
     { "rack", 408, 477, 184, 56, 2, false },
     { "target", 824, 77, 84, 90, 3, true },

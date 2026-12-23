@@ -8,7 +8,14 @@ Multi-tap delay VST3 with individually editable echoes. Path-traced UI (Blender 
 - TIME: note length (SYNC on) or milliseconds (SYNC off). REPEATS: 1-16 echoes.
 - Screen: drag a line = volume (drag across to paint). Numbered dot = echo on/off.
   C/L/R under a line = pan that echo. Wheel = 1.5 dB steps. Double-click = reset line.
-- Screen chips: ALL, ODD, EVEN, SKIP 4TH, SWELL, ALT L / R, RESET.
+- Screen chips: ALL, ODD, EVEN, SKIP 4TH, RISE, ALT L / R, RESET.
+- BOUNCE (green): echoes speed up like a skipping stone.
+- REVERSE (violet): echoes play backwards.
+- CLIMB (pink): each echo jumps higher (fifth, octave, ...); INV makes them fall instead.
+  All modes stack with each other.
+- SWELL (orange): echoes keep their volume and the further ones melt into a long reverb-like
+  wash. Its two knobs (LENGTH, WASH) stay dark until it is on. DECAY has no effect while SWELL
+  is on. Works together with PING PONG.
 - PING PONG: every echo alternates L/R (a line's own L/R wins). The screen splits: L lines rise
   out of the white line, R lines hang below it. DOUBLER on/off.
 - SETTINGS: damp, low/high cut, drive, wobble, ping-pong width, duck, doubler

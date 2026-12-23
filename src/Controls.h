@@ -22,7 +22,7 @@ inline juce::Font font (float height, bool bold = false)
 }
 
 inline const juce::Colour blue { 0xff2b9bff }, cyan { 0xff45e6ff }, violet { 0xff9a7bff },
-                          red { 0xffff3b42 }, ink { 0xffb9c6da }, dim { 0xff5b667a };
+                          red { 0xffff3b42 }, orange { 0xffff8c2a }, ink { 0xffb9c6da }, dim { 0xff5b667a };
 
 /** Opens the DAW's own right-click menu for a parameter (in FL Studio: create
     automation, link to controller, and so on). False if the host offers none. */
@@ -38,7 +38,7 @@ inline bool showHostMenu (juce::Component& source, juce::RangedAudioParameter& p
     return false;
 }
 
-class FilmKnob : public juce::Component
+class FilmKnob : public juce::Component, private juce::Timer
 {
 public:
     std::function<void (FilmKnob&, bool)> onPopup;   // show / hide value bubble
@@ -58,12 +58,37 @@ public:
     const layout::Knob spec;
     int parameterIndex() const { return parameter.getParameterIndex(); }
 
+    /** Lamps on or off. Animated, they stutter into life like a tired tube. */
+    void setPower (bool on, bool animate)
+    {
+        powered = on;
+        if (! animate)
+        {
+            stopTimer();
+            glow = on ? 1.0f : 0.0f;
+            repaint();
+            return;
+        }
+        step = spec.cx % 4 == 2 ? -3 : 0;   // the two knobs do not strike together
+        startTimerHz (24);
+    }
+
+    bool isPowered() const { return powered; }
+
     void paint (juce::Graphics& g) override
     {
         const int frame = juce::jlimit (0, spec.frames - 1, juce::roundToInt (position * (float) (spec.frames - 1)));
-        const auto img = asset ("k_" + juce::String (spec.name) + "_" + juce::String (frame).paddedLeft ('0', 3));
+        const auto name = "k_" + juce::String (spec.name) + "_" + juce::String (frame).paddedLeft ('0', 3);
         g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.drawImage (img, getLocalBounds().toFloat());
+        const float lamp = spec.powered ? glow : 1.0f;
+        if (lamp < 1.0f)
+            g.drawImage (asset (name + "_off"), getLocalBounds().toFloat());
+        if (lamp > 0.0f)
+        {
+            // cross-fade between the two renders, so the flicker is real light
+            g.setOpacity (lamp);
+            g.drawImage (asset (name), getLocalBounds().toFloat());
+        }
     }
 
     bool hitTest (int x, int y) override
@@ -122,6 +147,22 @@ public:
     }
 
 private:
+    void timerCallback() override
+    {
+        static constexpr float strike[] = { 0.0f, 0.85f, 0.1f, 0.0f, 0.6f, 0.15f, 0.0f, 1.0f, 0.3f, 0.45f, 0.95f, 0.6f, 1.0f };
+        static constexpr float die[]    = { 1.0f, 0.25f, 0.8f, 0.1f, 0.0f, 0.45f, 0.05f, 0.0f };
+        const float* curve = powered ? strike : die;
+        const int length = powered ? (int) std::size (strike) : (int) std::size (die);
+        if (step >= 0)
+            glow = curve[juce::jmin (step, length - 1)];
+        repaint();
+        if (++step >= length) stopTimer();
+    }
+
+    bool powered = false;
+    float glow = 0.0f;
+    int step = 0;
+
     void popup (bool show)
     {
         popupShown = show;

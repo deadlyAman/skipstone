@@ -15,6 +15,8 @@ KNOBS = {
     "count":     (882, 196, "big", 16, 16, "main"),
     "decay":     (388, 424, "small", 21, 41, "main"),
     "mix":       (612, 424, "small", 21, 41, "main"),
+    "washlen":   (842, 482, "small", 21, 41, "main"),
+    "washamt":   (922, 482, "small", 21, 41, "main"),
     "damp":      (62, 118, "small", 21, 41, "rack"),
     "lowcut":    (138, 118, "small", 21, 41, "rack"),
     "highcut":   (214, 118, "small", 21, 41, "rack"),
@@ -30,8 +32,13 @@ KNOBS = {
 
 # name: (cx, cy, w, h, panel, label, led colour, states)
 BUTTONS = {
-    "sync":   (118, 408, 92, 32, "main", "SYNC", "blue", 2),
-    "ping":   (882, 408, 112, 32, "main", "PING PONG", "blue", 2),
+    "sync":   (118, 376, 92, 32, "main", "SYNC", "blue", 2),
+    "ping":   (882, 376, 112, 32, "main", "PING PONG", "blue", 2),
+    "swell":  (882, 418, 112, 32, "main", "SWELL", "orange", 2),
+    "bounce": (118, 420, 112, 30, "main", "BOUNCE", "green", 2),
+    "reverse": (118, 464, 112, 30, "main", "REVERSE", "violet", 2),
+    "climb":  (104, 508, 84, 30, "main", "CLIMB", "pink", 2),
+    "invert": (163, 508, 28, 28, "main", "INV", "pink", 2),
     "dbl":    (500, 424, 108, 32, "main", "DOUBLER", "blue", 2),
     "rack":   (500, 505, 156, 28, "main", "SETTINGS", "blue", 2),
     "target": (866, 122, 56, 62, "rack", "", "blue", 3),
@@ -45,6 +52,9 @@ KNOB_LABELS = {"decay": "DECAY", "mix": "MIX", "damp": "DAMP", "lowcut": "LOW CU
                "highcut": "HIGH CUT", "drive": "DRIVE", "wobble": "WOBBLE",
                "width": "WIDTH", "duck": "DUCK", "dblamt": "AMOUNT",
                "dbldetune": "DETUNE", "dbltime": "SPREAD", "output": "OUTPUT"}
+
+# knobs that sit completely dark until SWELL is on (rendered lit and unlit)
+POWERED = ("washlen", "washamt")
 
 # rack module frames: (x0, x1, title)
 MODULES = [(16, 336, "TONE"), (344, 584, "MOTION"), (592, 900, "DOUBLER"), (908, 984, "OUT")]

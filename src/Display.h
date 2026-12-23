@@ -128,15 +128,41 @@ private:
     int count() const { return (int) proc.value ("count"); }
     bool split() const { return proc.value ("ping") > 0.5f; }
     bool isOn (int k) const { return proc.value (ids::on (k)) > 0.5f; }
-    float gainOf (int k) const { return skip::tapGain (proc.value ("decay"), k, proc.value (ids::lvl (k))); }
-    float curveDb (int k) const { return 20.0f * (float) k * std::log10 (skip::decayFactor (proc.value ("decay"))); }
+    float gainOf (int k) const { return skip::tapGain (proc.value ("decay"), k, proc.value (ids::lvl (k)), swell()); }
+    bool swell() const { return proc.value ("swell") > 0.5f; }
+    float curveDb (int k) const { return swell() ? 0.0f : 20.0f * (float) k * std::log10 (skip::decayFactor (proc.value ("decay"))); }
     float slot() const { return (right - left) / (float) count(); }
-    float centreX (int k) const { return left + slot() * ((float) k + 0.5f); }
+    bool mode (const char* id) const { return proc.value (id) > 0.5f; }
+
+    float centreX (int k) const
+    {
+        const float even = left + slot() * ((float) k + 0.5f);
+        const int n = count();
+        if (! mode ("bounce") || n < 2) return even;
+        // mostly true to time, part evenly spread so the last skips stay clickable
+        const double first = skip::tapMultiple (0, true), last = skip::tapMultiple (n - 1, true);
+        const float timed = left + slot() * 0.5f
+                          + (right - left - slot()) * (float) ((skip::tapMultiple (k, true) - first) / (last - first));
+        return 0.6f * timed + 0.4f * even;
+    }
+
+    /** Room around column k. */
+    float gapAt (int k) const
+    {
+        float gap = slot();
+        if (k > 0) gap = juce::jmin (gap, centreX (k) - centreX (k - 1));
+        if (k < count() - 1) gap = juce::jmin (gap, centreX (k + 1) - centreX (k));
+        return gap;
+    }
 
     int columnAt (float x) const
     {
         if (x < left || x >= right) return -1;
-        return juce::jlimit (0, count() - 1, (int) ((x - left) / slot()));
+        int best = 0;
+        for (int k = 1; k < count(); ++k)
+            if (std::abs (x - centreX (k)) < std::abs (x - centreX (best)))
+                best = k;
+        return best;
     }
 
     static juce::Rectangle<float> chipBounds (int i)
@@ -218,6 +244,8 @@ private:
 
     juce::Colour colourFor (float pan) const
     {
+        if (swell())
+            return pan < -0.05f ? juce::Colour (0xffffb445) : pan > 0.05f ? juce::Colour (0xffff6a2a) : orange;
         return pan < -0.05f ? cyan : pan > 0.05f ? violet : blue;
     }
 
@@ -233,7 +261,7 @@ private:
             mixIn (proc.value (ids::pan (k)));
             mixIn (flash[(size_t) k]);
         }
-        for (auto* id : { "decay", "time", "sync", "freems", "ping", "dbl", "width" })
+        for (auto* id : { "decay", "time", "sync", "freems", "ping", "dbl", "width", "swell", "bounce", "reverse", "climb", "invert" })
             mixIn (proc.value (id));
         mixIn ((float) proc.bpm.load());
         return h;
@@ -285,16 +313,26 @@ private:
         if (sync) info << "   " << juce::String (proc.bpm.load(), 1) << " BPM";
         g.drawText (info, 66, 8, 200, 20, juce::Justification::centredLeft);
 
-        auto tag = [&g] (const char* t, float x, float w, bool lit)
+        auto tag = [&g] (const char* t, float x, float w, bool lit, juce::Colour on = blue)
         {
-            g.setColour (lit ? blue : juce::Colour (0xff1b2230));
+            g.setColour (lit ? on : juce::Colour (0xff1b2230));
             g.drawRoundedRectangle (x, 10.0f, w, 16.0f, 3.0f, 1.0f);
-            g.setColour (lit ? juce::Colour (0xffbfe2ff) : juce::Colour (0xff323b4c));
+            g.setColour (lit ? on.interpolatedWith (juce::Colours::white, 0.7f) : juce::Colour (0xff323b4c));
             g.setFont (font (10.5f));
             g.drawText (t, juce::Rectangle<float> (x, 10.0f, w, 16.0f), juce::Justification::centred);
         };
-        tag ("PING PONG", 374.0f, 76.0f, ping);
-        tag ("DOUBLER", 456.0f, 70.0f, proc.value ("dbl") > 0.5f);
+        struct Mode { const char* id; const char* name; float width; juce::uint32 colour; };
+        static constexpr Mode modes[] = { { "dbl", "DOUBLER", 54, 0xff2b9bff }, { "ping", "PING PONG", 62, 0xff2b9bff },
+                                          { "swell", "SWELL", 42, 0xffff8c2a }, { "climb", "CLIMB", 40, 0xffff4f93 },
+                                          { "reverse", "REVERSE", 52, 0xff9a6bff }, { "bounce", "BOUNCE", 48, 0xff3ddc84 } };
+        float edge = 526.0f;
+        for (const auto& m : modes)
+            if (mode (m.id))
+            {
+                edge -= m.width;
+                tag (m.name, edge, m.width, true, juce::Colour (m.colour));
+                edge -= 4.0f;
+            }
 
         const bool halves = split();
 
@@ -334,6 +372,15 @@ private:
             g.drawText ("IN", 8, (int) powerY - 7, 30, 14, juce::Justification::centred);
         }
 
+        if (swell())
+        {
+            // the wash: a haze that thickens toward the far echoes
+            const float line = halves ? mid : baseline;
+            g.setGradientFill ({ orange.withAlpha (0.0f), left, line, orange.withAlpha (0.24f), right, line, false });
+            g.fillRect (left, line - (halves ? halfSpan : baseline - top), right - left,
+                        halves ? 2.0f * halfSpan : baseline - top);
+        }
+
         const float barW = juce::jlimit (6.0f, 20.0f, slot() * 0.36f);
         for (int k = 0; k < n; ++k)
         {
@@ -348,11 +395,13 @@ private:
             if (k == hover)
             {
                 g.setColour (juce::Colour (0x14406ab0));
-                g.fillRect (left + slot() * (float) k + 1.0f, top - 8.0f, slot() - 2.0f, panY + 8.0f - (top - 8.0f));
+                g.fillRect (x - gapAt (k) * 0.5f + 1.0f, top - 8.0f, gapAt (k) - 2.0f, panY + 8.0f - (top - 8.0f));
             }
 
             auto drawBar = [&] (float base, float direction, float span)
             {
+                const float wide = juce::jmin (barW, juce::jmax (4.0f, gapAt (k) * 0.6f));
+                const float barW = wide;   // narrower where bounce crowds the columns
                 const float h = juce::jmax (3.0f, gain * span);
                 const float tip = base - direction * h;
                 const juce::Rectangle<float> bar (x - barW * 0.5f, juce::jmin (base, tip), barW, h);
@@ -365,7 +414,26 @@ private:
                     g.setColour (col.interpolatedWith (juce::Colours::white, 0.55f + 0.45f * f).withAlpha (0.85f));
                     g.fillRoundedRectangle (bar.withSizeKeepingCentre (juce::jmax (2.0f, barW * (0.22f + 0.3f * f)), juce::jmax (1.0f, h - 2.0f)), 1.5f);
                     g.setColour (k == hover ? red : juce::Colours::white);
-                    g.fillRoundedRectangle (x - barW * 0.5f - 1.0f, tip - 2.0f, barW + 2.0f, 4.0f, 2.0f);
+                    if (mode ("reverse"))
+                    {
+                        // the cap turns into a rewind arrow
+                        juce::Path arrow;
+                        const float a = juce::jmax (4.0f, barW * 0.55f);
+                        arrow.addTriangle (x - a, tip, x + a * 0.7f, tip - a * 0.8f, x + a * 0.7f, tip + a * 0.8f);
+                        g.fillPath (arrow);
+                    }
+                    else
+                        g.fillRoundedRectangle (x - barW * 0.5f - 1.0f, tip - 2.0f, barW + 2.0f, 4.0f, 2.0f);
+
+                    const int semis = skip::climbSemitones (k) * (mode ("invert") ? -1 : 1);
+                    if (mode ("climb") && semis != 0 && gapAt (k) > 17.0f)
+                    {
+                        g.setColour (juce::Colour (0xffff5c9c));
+                        g.setFont (font (9.0f, true));
+                        g.drawText ((semis > 0 ? "+" : "") + juce::String (semis),
+                                    juce::Rectangle<float> (x - 14.0f, direction > 0 ? tip - 16.0f : tip + 5.0f, 28.0f, 11.0f),
+                                    juce::Justification::centred);
+                    }
                 }
                 else
                 {
@@ -394,14 +462,14 @@ private:
             }
 
             // on/off dot with the echo number
-            const float r = juce::jmin (8.0f, slot() * 0.42f);
+            const float r = juce::jmin (8.0f, gapAt (k) * 0.46f);
             const juce::Rectangle<float> dot (x - r, powerY - r, 2 * r, 2 * r);
             g.setColour (on ? col.withAlpha (0.28f) : juce::Colour (0xff0b0f17));
             g.fillEllipse (dot);
             g.setColour (on ? col : juce::Colour (0xff37435a));
             g.drawEllipse (dot, 1.2f);
             g.setColour (on ? juce::Colours::white : juce::Colour (0xff55617a));
-            g.setFont (font (n > 12 ? 9.0f : 10.5f));
+            g.setFont (font (r < 7.0f ? 8.5f : n > 12 ? 9.0f : 10.5f));
             g.drawText (juce::String (k + 1), dot.expanded (3.0f, 0.0f), juce::Justification::centred);
 
             // pan cell: forced L/R is solid, ping-pong's automatic side is faint
@@ -416,12 +484,12 @@ private:
                 const float tx = juce::jlimit (32.0f, 508.0f, x);
                 g.setFont (font (11.0f));
                 g.setColour (juce::Colours::white);
-                g.drawText (db + "  " + juce::String (juce::roundToInt (seconds * 1000.0 * (k + 1))) + " ms",
+                g.drawText (db + "  " + juce::String (juce::roundToInt (seconds * 1000.0 * skip::tapMultiple (k, mode ("bounce")))) + " ms",
                             juce::Rectangle<float> (tx - 60.0f, 29.0f, 120.0f, 13.0f), juce::Justification::centred);
             }
         }
 
-        static const char* names[] = { "ALL", "ODD", "EVEN", "SKIP 4TH", "SWELL", "ALT L / R", "RESET" };
+        static const char* names[] = { "ALL", "ODD", "EVEN", "SKIP 4TH", "RISE", "ALT L / R", "RESET" };
         g.setFont (font (10.5f));
         for (int i = 0; i < numChips; ++i)
         {

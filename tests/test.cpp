@@ -52,14 +52,14 @@ struct FakeHost : public juce::AudioProcessorEditorHostContext
 static constexpr double sr = 48000.0;
 
 // stereo impulse through the plugin; returns the rendered output
-static juce::AudioBuffer<float> impulse (SkipstoneProcessor& p, double seconds, int block = 480)
+static juce::AudioBuffer<float> impulse (SkipstoneProcessor& p, double seconds, int block = 480, double at = 0.0)
 {
     p.setRateAndBufferSizeDetails (sr, block);
     p.prepareToPlay (sr, block);
     juce::AudioBuffer<float> all (2, (int) (seconds * sr));
     all.clear();
-    all.setSample (0, 0, 0.5f);
-    all.setSample (1, 0, 0.5f);
+    all.setSample (0, (int) (at * sr), 0.5f);
+    all.setSample (1, (int) (at * sr), 0.5f);
     juce::MidiBuffer midi;
     for (int i = 0; i < all.getNumSamples(); i += block)
     {
@@ -145,9 +145,134 @@ int main (int argc, char** argv)
         check (out.getMagnitude (0, 240, 2400) > 0.05f, "doubler adds a copy to the dry signal");
     }
     {
+        // swell: echoes hold their volume and melt into a wash that rings on
+        auto energy = [] (const juce::AudioBuffer<float>& b, double from, double length)
+        { return b.getRMSLevel (0, (int) (from * sr), (int) (length * sr)); };
+        clean (p);
+        set (p, "count", 6);
+        const auto dryTail = impulse (p, 30.0);
+        set (p, "swell", 1.0f);
+        const auto out = impulse (p, 30.0);
+        const float first = energy (out, 0.48, 0.3), last = energy (out, 2.98, 0.3);
+        check (last > first * 0.7f, "swell: sixth echo is as loud as the first (" + juce::String (last / first, 2) + "x)");
+        const float lateGap = energy (out, 2.65, 0.3), earlyGap = energy (out, 0.65, 0.3);
+        check (lateGap > 0.15f * first && lateGap > 1.5f * earlyGap, "swell: gaps between far echoes fill in ("
+               + juce::String (earlyGap / first, 2) + " -> " + juce::String (lateGap / first, 2) + ")");
+        check (energy (dryTail, 4.0, 1.0) < 1.0e-5f && energy (out, 4.0, 1.0) > 0.08f * first,
+               "swell: tail keeps ringing after the last echo (" + juce::String (energy (out, 4.0, 1.0) / first, 2) + ")");
+        check (energy (out, 28.0, 2.0) < energy (out, 4.0, 1.0) * 0.05f, "swell: tail dies away");
+        check (out.getMagnitude (0, out.getNumSamples()) < 1.5f, "swell: no build-up");
+        set (p, "ping", 1.0f);
+        const auto both = impulse (p, 2.0);
+        check (both.getMagnitude (0, (int) (0.49 * sr), 960) > 2.0f * both.getMagnitude (1, (int) (0.49 * sr), 960),
+               "swell + ping pong together");
+    }
+    {
+        // held sound must not balloon: compare wet level with and without swell
+        auto held = [&p] (bool swell, float length)
+        {
+            clean (p);
+            set (p, "mix", 1.0f);
+            set (p, "count", 16);
+            set (p, "swell", swell ? 1.0f : 0.0f);
+            set (p, "washlen", length);
+            p.prepareToPlay (sr, 512);
+            juce::AudioBuffer<float> buf (2, 512);
+            juce::MidiBuffer midi;
+            juce::Random rng (3);
+            double in = 0.0, out = 0.0;
+            float peak = 0.0f;
+            for (int block = 0; block < 2400; ++block)
+            {
+                for (int i = 0; i < 512; ++i)
+                {
+                    const float v = 0.3f * (rng.nextFloat() - 0.5f);
+                    buf.setSample (0, i, v);
+                    buf.setSample (1, i, v);
+                    if (block >= 1600) in += v * v;
+                }
+                p.processBlock (buf, midi);
+                if (block >= 1600)
+                    for (int i = 0; i < 512; ++i) out += buf.getSample (0, i) * buf.getSample (0, i);
+                peak = juce::jmax (peak, buf.getMagnitude (0, 512));
+            }
+            return std::pair<double, float> (10.0 * std::log10 (out / in), peak);
+        };
+        const auto plain = held (false, 0.65f), lush = held (true, 0.65f), longest = held (true, 1.0f);
+        std::printf ("      held noise, wet vs input: plain %.1f dB, swell %.1f dB (peak %.2f), longest %.1f dB (peak %.2f)\n",
+                     plain.first, lush.first, lush.second, longest.first, longest.second);
+        check (lush.first < plain.first + 9.0 && longest.first < plain.first + 11.0 && longest.second < 2.5f,
+               "swell: held sound stays under control");
+    }
+    {
+        clean (p);
+        set (p, "count", 6);
+        set (p, "bounce", 1.0f);
+        const auto out = impulse (p, 4.0);
+        bool timed = true;
+        for (int k = 0; k < 6; ++k)
+            timed = timed && peakNear (out, 0, 0.5 * skip::tapMultiple (k, true)) > 0.02f;
+        check (timed && peakNear (out, 0, 1.0) < 1.0e-4f, "bounce: echoes crowd together like a skipping stone");
+    }
+    {
+        clean (p);
+        set (p, "count", 1);
+        set (p, "mix", 1.0f);
+        set (p, "reverse", 1.0f);
+        // a click 0.1 s into a 0.5 s block comes back mirrored (0.4 and 0.9 s), not at 0.6 s
+        const auto back = impulse (p, 1.5, 480, 0.1);
+        check (peakNear (back, 0, 0.4) > 0.1f && peakNear (back, 0, 0.9) > 0.05f && peakNear (back, 0, 0.6) < 1.0e-3f,
+               "reverse: echoes are read backwards");
+    }
+    {
+        // 440 Hz in, only the second echo on: what pitch comes out?
+        auto strength = [&p] (double hz, bool climb, bool invert)
+        {
+            clean (p);
+            set (p, "count", 2);
+            set (p, "mix", 1.0f);
+            set (p, ids::on (0), 0.0f);
+            set (p, "climb", climb ? 1.0f : 0.0f);
+            set (p, "invert", invert ? 1.0f : 0.0f);
+            p.prepareToPlay (sr, 480);
+            juce::AudioBuffer<float> buf (2, 480);
+            juce::MidiBuffer midi;
+            double re = 0.0, im = 0.0, phase = 0.0;
+            for (int block = 0; block < 300; ++block)
+            {
+                for (int i = 0; i < 480; ++i)
+                {
+                    const float v = 0.4f * (float) std::sin (phase);
+                    phase += juce::MathConstants<double>::twoPi * 440.0 / sr;
+                    buf.setSample (0, i, v);
+                    buf.setSample (1, i, v);
+                }
+                p.processBlock (buf, midi);
+                if (block >= 200)
+                    for (int i = 0; i < 480; ++i)
+                    {
+                        const double a = juce::MathConstants<double>::twoPi * hz * (block * 480 + i) / sr;
+                        re += buf.getSample (0, i) * std::cos (a);
+                        im += buf.getSample (0, i) * std::sin (a);
+                    }
+            }
+            return std::hypot (re, im);
+        };
+        const double fifthUp = 440.0 * std::pow (2.0, 7.0 / 12.0), fifthDown = 440.0 * std::pow (2.0, -7.0 / 12.0);
+        // grains put sidebands every 1/60 ms, so look at the nearest of those
+        auto near = [&strength] (double hz, bool c, bool i)
+        {
+            double best = 0.0;
+            for (double d = -12.0; d <= 12.0; d += 2.0) best = std::max (best, strength (hz + d, c, i));
+            return best;
+        };
+        check (near (fifthUp, true, false) > 4.0 * near (440.0, true, false), "climb: second echo comes back a fifth higher");
+        check (near (fifthDown, true, true) > 4.0 * near (440.0, true, true), "climb + INV: a fifth lower");
+    }
+    {
         // everything up, noise in, changing settings mid-stream
         clean (p);
-        for (const char* id : { "drive", "wobble", "duck", "damp", "dbl", "ping" }) set (p, id, 1.0f);
+        for (const char* id : { "drive", "wobble", "duck", "damp", "dbl", "ping", "swell", "decay", "washlen", "washamt", "bounce", "reverse", "climb" }) set (p, id, 1.0f);
         set (p, "target", 2.0f);
         set (p, "count", 16);
         p.prepareToPlay (sr, 512);
@@ -217,6 +342,11 @@ int main (int argc, char** argv)
         };
         auto height = [&] (int k) { return skip::tapGain (p.value ("decay"), k, p.value (ids::lvl (k))); };
 
+        for (auto* child : canvas->getChildren())
+            if (child->getName() == "swell")
+                click (child, (float) child->getWidth() * 0.5f, (float) child->getHeight() * 0.5f);
+        check (p.value ("swell") > 0.5f && p.value ("ping") < 0.5f, "SWELL button turns swell on");
+        set (p, "swell", 0.0f);
         click (screen, column (3), 220.0f);
         check (p.value (ids::on (3)) < 0.5f, "click dot 4: echo off");
         click (screen, column (3), 220.0f);
@@ -312,6 +442,15 @@ int main (int argc, char** argv)
         set (p, ids::pan (5), 0.0f);
         set (p, ids::pan (6), 0.0f);
         shoot ("pingpong.png");
+        set (p, "swell", 1.0f);
+        shoot ("swell_ping.png");
+        set (p, "ping", 0.0f);
+        shoot ("swell.png");
+        set (p, "swell", 0.0f);
+        for (const char* id : { "bounce", "reverse", "climb", "invert" }) set (p, id, 1.0f);
+        shoot ("modes.png");
+        for (const char* id : { "bounce", "reverse", "climb", "invert" }) set (p, id, 0.0f);
+        set (p, "ping", 1.0f);
         editor->setRackOpen (true);
         set (p, "dbl", 1.0f);
         set (p, "count", 16);

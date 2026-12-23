@@ -14,6 +14,7 @@ public:
 
     void setRackOpen (bool shouldBeOpen);
     void refresh();   // pull everything from the processor now
+    void updateLamps (bool animate);
 
 private:
     /** Fixed-size design surface; the editor scales it. */
