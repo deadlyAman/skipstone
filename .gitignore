@@ -1,0 +1,6 @@
+build/
+shots/
+ui/raw*/
+ui/preview/
+ui/render.log
+__pycache__/
