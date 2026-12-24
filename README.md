@@ -11,8 +11,8 @@ Download `Skipstone-x.y.z-Setup.exe` from Releases and run it (64-bit Windows, V
 
 ## macOS
 
-Universal build (Apple Silicon and Intel), macOS 11 or newer, AU and VST3. Built and checked by
-GitHub Actions: open the latest **macOS** run under Actions and download `Skipstone-macOS`.
+Universal build (Apple Silicon and Intel), macOS 11 or newer, AU and VST3. Download from
+[Releases](https://github.com/deadlyAman/skipstone/releases).
 
 Run the `.pkg`. The build is not signed with an Apple developer account, so macOS blocks it the first
 time: open System Settings, Privacy & Security, and press **Open Anyway**. Then rescan plugins.
